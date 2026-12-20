@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>리틀 데프 오버 더 월</title>
+<meta name="theme-color" content="#bde3ff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="리틀 데프">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="sky">
+<div id="loading">리틀 데프 오버 더 월<br><small>여는 중…</small></div>
+<div id="app" hidden>
+  <section id="top">
+    <header class="bar">
+      <div id="me-btn"></div>
+      <div id="zs"></div>
+      <span class="sp"></span>
+      <button id="diary-btn" title="일기">📔</button>
+      <button id="color-btn" title="바탕색">🎨</button>
+    </header>
+    <div id="word-strip"></div>
+    <div id="posts-wrap" class="card">
+      <div class="stitle">게시물 <button id="post-new">＋ 글쓰기</button></div>
+      <div id="posts"></div>
+    </div>
+    <div id="todo-wrap" class="card">
+      <div class="stitle">할 일 <button id="todo-add">＋</button></div>
+      <ul id="todos"></ul>
+    </div>
+  </section>
+  <section id="bottom" class="card">
+    <header class="stitle">채팅 <small id="my-num"></small><span class="sp"></span><button id="friend-add">＋ 친구</button></header>
+    <div id="requests"></div>
+    <ul id="rooms"></ul>
+    <button id="group-new" class="fab" title="단톡방 만들기">💬</button>
+  </section>
+</div>
+<div id="chat" hidden>
+  <header class="bar"><button id="chat-back">←</button><b id="chat-title"></b><span class="sp"></span><button id="chat-menu">☰</button></header>
+  <div id="chat-list"></div>
+  <footer><button id="chat-photo" title="사진">📷</button><textarea id="chat-input" rows="1" maxlength="300" placeholder="메시지"></textarea><button id="chat-send">보내기</button></footer>
+</div>
+<div id="banners"></div>
+<div id="toasts"></div>
+<script type="module" src="js/app.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
