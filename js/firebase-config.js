@@ -6,5 +6,6 @@ export const FIREBASE_CONFIG = {
   authDomain: 'little-thief-686e2.firebaseapp.com',
   databaseURL: 'https://little-thief-686e2-default-rtdb.asia-southeast1.firebasedatabase.app',
   projectId: 'little-thief-686e2',
+  messagingSenderId: '428269322534', // 폰 알림(FCM)에 필요한 프로젝트 번호
   appId: '1:428269322534:web:bc82d78183543e04ff01e7',
 };
