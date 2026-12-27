@@ -8,10 +8,11 @@ const $ = s => document.querySelector(s);
 const THEMES = { yellow: '노랑', green: '연초록', black: '검정', pink: '연핑크', sky: '하늘색' };
 const WEATHER = ['☀️ 맑음', '⛅ 구름', '☁️ 흐림', '🌧️ 비', '❄️ 눈', '🌈 무지개', '💨 바람'];
 const MAX_Z = 10;
+const READ_SINCE = new Date(2026, 11, 27).getTime(); // 이 날부터 보낸 메시지에만 안 읽은 사람 수(1) 표시
 let b, me;
 const S = {
   num: null, profile: null, friends: {}, fp: {}, ff: {}, requests: {}, blocks: {},
-  posts: {}, words: {}, dms: {}, groups: {}, mygroups: {}, myz: {}, zr: {}, todos: {}, ready: false, loaded: {},
+  posts: {}, words: {}, dms: {}, groups: {}, mygroups: {}, myz: {}, zr: {}, todos: {}, reads: {}, tab: 'home', ready: false, loaded: {},
 };
 const T = window.__T = { S }; // 시험용
 
@@ -29,7 +30,8 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const okImg = s => typeof s === 'string' && s.startsWith('data:image/jpeg;base64,');
-const img = (src, cls) => okImg(src) ? h('img', { src, class: cls, alt: '' }) : null;
+const img = (src, cls, zoom) => okImg(src) ? h('img', { src, class: cls, alt: '', onclick: zoom ? e => { e.stopPropagation(); viewPhoto(src); } : null }) : null;
+function viewPhoto(src) { const v = h('div', { class: 'viewer', onclick: () => v.remove() }, h('img', { src, alt: '' })); document.body.append(v); }
 const LS = k => 'lt.' + k + '.' + me;
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(LS(k))) ?? d; } catch { return d; } };
 const lsSet = (k, v) => localStorage.setItem(LS(k), JSON.stringify(v));
@@ -131,8 +133,10 @@ async function start() {
     await tri(() => b.set('profiles/' + me, S.profile));
   }
   $('#loading').hidden = true; $('#app').hidden = false;
-  wire(); listenAll();
-  setTimeout(() => { S.ready = true; welcome(); render(); }, b.mock ? 600 : 2500);
+  wire(); listenAll(); pushInit();
+  setTimeout(() => { S.ready = true; welcome(); render(); openLink(location.href); history.replaceState(null, '', location.pathname + (b.mock ? '?netmock=1' : '')); }, b.mock ? 600 : 2500);
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) openLink(e.data.open); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') render(); });
   setInterval(render, 60000); // 9시 지나면 한마디 표시
 }
 
@@ -153,6 +157,14 @@ function welcome() {
   const q = Object.keys(S.requests).length;
   if (q) banner(`🙋 친구 요청 ${q}개가 와 있어요`);
   if (new Date().getHours() >= 21 && !S.words[me]) banner('🌙 저녁 9시! 한마디 쓰기', openWords);
+  if (pushState() === 'ask' && lsGet('pushAsk', '') !== today()) { lsSet('pushAsk', today()); banner('🔔 폰 알림을 켜면 앱을 안 열어도 새 연락을 알려줘요 (여기 누르기)', pushButton); }
+}
+// 알림을 눌러 들어왔을 때 : ?room=방 / ?tab=feed / ?word=1
+function openLink(href) {
+  const q = new URL(href, location.href).searchParams;
+  if (q.get('room') && rooms().some(r => r.id === q.get('room'))) { setTab('home'); openChat(q.get('room')); }
+  else if (q.get('tab') === 'feed') { closeChat(); setTab('feed'); }
+  else if (q.get('word')) openWords();
 }
 
 // ───────── 서버 듣기 ─────────
@@ -202,6 +214,7 @@ function syncFriends() {
   syncSubs('fpo/', ids, f => b.listenLast('posts/' + f, 20, v => { S.posts[f] = v || {}; render(); }));
   syncSubs('fw/', ids, f => W('words/' + f + '/' + wordDay(), v => { S.words[f] = v; }));
   syncSubs('dm/', ids, f => b.listenLast('dm/' + pairId(me, f) + '/msgs', 80, v => { S.dms[f] = v || {}; noteMsgs('d:' + f, () => nameOf(f), v); render(); }));
+  syncSubs('dr/', ids, f => b.listen('dm/' + pairId(me, f) + '/read', v => { S.reads['d:' + f] = v || {}; render(); }, () => {}));
 }
 function syncGroups() {
   const ids = Object.keys(S.mygroups);
@@ -210,11 +223,13 @@ function syncGroups() {
   syncSubs('gm/', ids, g => b.listen('groups/' + g + '/meta', v => { G(g).meta = v; render(); }, () => { G(g).meta = null; render(); }));
   syncSubs('gu/', ids, g => b.listen('groups/' + g + '/members', v => { G(g).members = v || {}; render(); }, () => { G(g).members = {}; render(); }));
   syncSubs('gx/', ids, g => b.listenLast('groups/' + g + '/msgs', 80, v => { G(g).msgs = v || {}; noteMsgs('g:' + g, () => G(g).meta?.name || '단톡방', v); render(); }));
+  syncSubs('gr/', ids, g => b.listen('groups/' + g + '/read', v => { S.reads['g:' + g] = v || {}; render(); }, () => {}));
 }
 function syncZ() {
   const ids = Object.keys(S.myz);
   for (const z of Object.keys(S.zr)) if (!S.myz[z]) delete S.zr[z];
   syncSubs('zx/', ids, z => b.listenLast('zrooms/' + z + '/msgs', 80, v => { S.zr[z] = v || {}; noteMsgs('z:' + z, () => zTitle(z), v); render(); }, () => { S.zr[z] = {}; }));
+  syncSubs('zr/', ids, z => b.listen('zrooms/' + z + '/read', v => { S.reads['z:' + z] = v || {}; render(); }, () => {}));
 }
 
 // ───────── 즈 단톡방 : 같은 즈, 서로 모두 친구인 사람끼리 ─────────
@@ -242,12 +257,13 @@ function rooms() {
   const add = r => {
     const ms = Object.values(r.msgs || {}).sort((a, c) => (a.at || 0) - (c.at || 0));
     r.list = ms; r.last = ms.at(-1);
-    r.unread = ms.filter(m => m.from !== me && (m.at || 0) > (read[r.id] || 0)).length;
+    r.myRead = Math.max(read[r.id] || 0, S.reads[r.id]?.[me] || 0);
+    r.unread = ms.filter(m => m.from !== me && (m.at || 0) > r.myRead).length;
     out.push(r);
   };
-  for (const f of friendIds()) add({ id: 'd:' + f, kind: 'dm', path: 'dm/' + pairId(me, f), title: nameOf(f), who: f, msgs: S.dms[f] });
-  for (const [g, x] of Object.entries(S.groups)) if (x.meta && x.members?.[me]) add({ id: 'g:' + g, kind: 'group', gid: g, path: 'groups/' + g, title: clean(x.meta.name, 20), owner: x.meta.owner, members: x.members, msgs: x.msgs });
-  for (const z of Object.keys(S.myz)) add({ id: 'z:' + z, kind: 'z', path: 'zrooms/' + z, title: clean(zTitle(z), 21) + ' 단톡방', members: Object.fromEntries(zUids(z).map(u => [u, nameOf(u)])), msgs: S.zr[z] });
+  for (const f of friendIds()) add({ id: 'd:' + f, kind: 'dm', path: 'dm/' + pairId(me, f), title: nameOf(f), who: f, uids: [me, f], msgs: S.dms[f] });
+  for (const [g, x] of Object.entries(S.groups)) if (x.meta && x.members?.[me]) add({ id: 'g:' + g, kind: 'group', gid: g, path: 'groups/' + g, title: clean(x.meta.name, 20), owner: x.meta.owner, members: x.members, uids: Object.keys(x.members), msgs: x.msgs });
+  for (const z of Object.keys(S.myz)) add({ id: 'z:' + z, kind: 'z', path: 'zrooms/' + z, title: clean(zTitle(z), 21) + ' 단톡방', members: Object.fromEntries(zUids(z).map(u => [u, nameOf(u)])), uids: zUids(z), msgs: S.zr[z] });
   return out.sort((a, c) => (c.last?.at || 0) - (a.last?.at || 0) || a.title.localeCompare(c.title));
 }
 
@@ -264,11 +280,17 @@ function renderAll() {
   const night = new Date().getHours() >= 21;
   $('#word-strip').replaceChildren(h('span', { text: `🌙 ${+day.slice(5, 7)}/${+day.slice(8)} 저녁 한마디 : ` + (ws.length ? ws.map(nameOf).join(', ') + ' 적었어요' : '아직 아무도 안 적었어요') }),
     ...(S.words[me] ? [] : [h('b', { class: night ? 'hot' : '', text: '✍️ 한마디 쓰기' })]));
-  // 게시물
+  // 게시물 (탭) : 바뀐 게 있을 때만 다시 그림 (사진이 커서)
   const posts = [];
   for (const [u, ps] of Object.entries(S.posts)) if (u === me || isFriend(u)) for (const [k, p] of Object.entries(ps || {})) posts.push({ u, k, ...p });
   posts.sort((a, c) => (c.at || 0) - (a.at || 0));
-  $('#posts').replaceChildren(...(posts.length ? posts.slice(0, 40).map(postCard) : [h('p', { class: 'empty', text: '아직 게시물이 없어요. ＋ 글쓰기로 올려 봐요' })]));
+  const shown = posts.slice(0, 40);
+  const sig = JSON.stringify(shown.map(p => [p.u, p.k, nameOf(p.u), !!S.fp[p.u]?.photo, Object.keys(p.replies || {}).join()]));
+  if (sig !== postSig) { postSig = sig; $('#posts').replaceChildren(...(shown.length ? shown.map(postCard) : [h('p', { class: 'empty', text: '아직 게시물이 없어요. ＋ 글쓰기로 올려 봐요' })])); }
+  const newest = posts.filter(p => p.u !== me).reduce((a, p) => Math.max(a, p.at || 0), 0);
+  if (S.tab === 'feed' && newest > lsGet('feedSeen', 0)) lsSet('feedSeen', newest);
+  const nNew = posts.filter(p => p.u !== me && (p.at || 0) > lsGet('feedSeen', 0)).length;
+  tabBadge('#tab-feed', S.tab === 'feed' ? 0 : nNew);
   // 투두
   const td = Object.entries(S.todos).sort(([, a], [, c]) => (a.done - c.done) || (a.at - c.at));
   $('#todos').replaceChildren(...(td.length ? td.map(([k, t]) => h('li', { class: t.done ? 'done' : '' },
@@ -280,6 +302,7 @@ function renderAll() {
     h('button', { class: 'pri', text: '허락', onclick: () => accept(u) }), h('button', { text: '거절', onclick: () => tri(() => b.remove('requests/' + me + '/' + u)) }))));
   // 채팅 목록
   const rs = rooms();
+  tabBadge('#tab-home', S.tab === 'home' ? 0 : rs.reduce((a, r) => a + r.unread, 0));
   $('#rooms').replaceChildren(...(rs.length ? rs.map(r => h('li', { onclick: () => openChat(r.id) },
     r.kind === 'dm' ? avatar(r.who, () => openFriend(r.who)) : h('span', { class: 'av grp', text: r.kind === 'z' ? '⭐' : '💬' }),
     h('div', { class: 'rmain' }, h('b', { text: r.title + (r.kind !== 'dm' ? ` (${Object.keys(r.members || {}).length})` : '') }),
@@ -287,6 +310,14 @@ function renderAll() {
     h('div', { class: 'rside' }, h('small', { text: when(r.last?.at) }), r.unread ? h('span', { class: 'badge', text: r.unread }) : null)))
     : [h('li', { class: 'empty', text: '＋ 친구 버튼으로 친구 번호를 넣어 봐요' })]));
   if (openRoom) drawChat();
+}
+let postSig = '';
+function tabBadge(sel, n) { const e = $(sel + ' .badge'); e.hidden = !n; e.textContent = n > 99 ? '99+' : n; }
+function setTab(t) {
+  S.tab = t;
+  $('#home').hidden = t !== 'home'; $('#feed').hidden = t !== 'feed';
+  $('#tab-home').classList.toggle('on', t === 'home'); $('#tab-feed').classList.toggle('on', t === 'feed');
+  render();
 }
 const nameOf2 = m => m.from === me ? '나' : S.fp[m.from] ? nameOf(m.from) : cleanName(m.name);
 
@@ -296,7 +327,7 @@ function postCard(p) {
     h('div', { class: 'phead' }, avatar(p.u, p.u === me ? openMyProfile : () => openFriend(p.u)), h('b', { text: nameOf(p.u) }), h('small', { text: when(p.at) }),
       p.u === me ? h('button', { class: 'mini', text: '지우기', onclick: async () => { if (await sure('이 게시물을 지울까요?')) tri(() => b.remove('posts/' + me + '/' + p.k)); } }) : null),
     p.text ? h('p', { class: 'ptext', text: cleanText(p.text, 500) }) : null,
-    img(p.photo, 'pimg'),
+    img(p.photo, 'pimg', true),
     h('div', { class: 'reps' }, reps.map(([rk, r]) => h('div', { class: 'rep' }, h('b', { text: (r.from === me ? myName() : S.fp[r.from] ? nameOf(r.from) : cleanName(r.name)) + ' ' }), h('span', { text: clean(r.text, 200) }),
       (r.from === me || p.u === me) ? h('button', { class: 'mini', text: '✕', onclick: () => tri(() => b.remove(`posts/${p.u}/${p.k}/replies/${rk}`)) }) : null)),
       h('button', { class: 'mini', text: '↩ 답글', onclick: async () => {
@@ -322,6 +353,9 @@ function wire() {
   $('#chat-input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendText(); } });
   $('#chat-photo').onclick = sendPhoto;
   $('#chat-menu').onclick = roomMenu;
+  $('#tab-home').onclick = () => setTab('home');
+  $('#tab-feed').onclick = () => setTab('feed');
+  $('#push-btn').onclick = pushButton;
 }
 
 // ───────── 친구 ─────────
@@ -511,19 +545,34 @@ function drawChat(scroll) {
   const r = rooms().find(x => x.id === openRoom.id);
   if (!r) { toast('이 방은 이제 없어요'); return closeChat(); }
   openRoom = r;
-  if (r.last) { const read = lsGet('read', {}); if ((read[r.id] || 0) < r.last.at) { read[r.id] = r.last.at; lsSet('read', read); } }
+  if (r.last && typeof r.last.at === 'number' && document.visibilityState === 'visible') {
+    const read = lsGet('read', {}); if ((read[r.id] || 0) < r.last.at) { read[r.id] = r.last.at; lsSet('read', read); }
+    r.myRead = Math.max(r.myRead, r.last.at);
+    markRead(r, r.last.at);
+  }
+  const readOf = u => u === me ? r.myRead : (S.reads[r.id]?.[u] || 0);
   $('#chat-title').textContent = r.title + (r.kind !== 'dm' ? ` (${Object.keys(r.members || {}).length})` : '');
   $('#chat-menu').hidden = false;
   const box = $('#chat-list');
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.replaceChildren(...(r.list.length ? r.list.map(m => {
     const mine = m.from === me;
+    const n = (m.at || 0) >= READ_SINCE ? r.uids.filter(u => u !== m.from && readOf(u) < m.at).length : 0;
     return h('div', { class: 'msg' + (mine ? ' mine' : '') },
       mine ? null : avatar(m.from, () => openFriend(m.from)),
-      h('div', { class: 'bub' }, mine || r.kind === 'dm' ? null : h('small', { class: 'who', text: nameOf2(m) }),
-        m.photo ? img(m.photo, 'cimg') : h('span', { text: clean(m.text) }), h('small', { class: 'tm', text: when(m.at) })));
+      h('div', { class: 'mrow' },
+        h('div', { class: 'bub' }, mine || r.kind === 'dm' ? null : h('small', { class: 'who', text: nameOf2(m) }),
+          m.photo ? img(m.photo, 'cimg', true) : h('span', { text: clean(m.text) }), h('small', { class: 'tm', text: when(m.at) })),
+        n ? h('span', { class: 'unr', text: n }) : null));
   }) : [h('p', { class: 'empty', text: '첫 메시지를 보내 봐요' })]));
   if (scroll || atBottom) box.scrollTop = box.scrollHeight;
+}
+// 내가 어디까지 읽었는지 서버에 적기 (친구 화면의 1이 지워짐)
+const readSent = {};
+function markRead(r, at) {
+  if ((readSent[r.id] || 0) >= at || (S.reads[r.id]?.[me] || 0) >= at) return;
+  readSent[r.id] = at;
+  b.set(r.path + '/read/' + me, at).catch(e => { console.warn(e); readSent[r.id] = 0; });
 }
 async function send(extra) {
   const r = openRoom; if (!r) return;
@@ -561,6 +610,54 @@ function roomMenu() {
     await tri(async () => { await b.remove(`groups/${r.gid}/members/${me}`); await b.remove(`mygroups/${me}/${r.gid}`); closeChat(); });
   }, 'warn']);
   modal(r.title, h('div', {}, r.kind === 'z' ? h('p', { class: 'hint', text: '즈 단톡방은 자동으로 생겨요. 즈를 빼거나 친구를 끊으면 나가져요' }) : null, list), acts);
+}
+
+// ───────── 폰 알림 (Firebase Cloud Messaging) ─────────
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushSupported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// on : 켜짐 / ask : 아직 안 물어봄 / denied : 거절함 / ios-home : 아이폰은 홈 화면 앱으로 / none : 이 폰은 안 됨 / off : 내가 끔
+function pushState() {
+  if (b.mock) return 'none';
+  if (isIOS && !standalone()) return 'ios-home';
+  if (!pushSupported()) return 'none';
+  if (Notification.permission === 'denied') return 'denied';
+  if (Notification.permission === 'granted') return lsGet('pushOff', false) ? 'off' : 'on';
+  return 'ask';
+}
+function pushIcon() { const st = pushState(); const btn = $('#push-btn'); btn.hidden = st === 'none'; btn.textContent = st === 'on' ? '🔔' : '🔕'; }
+async function sha256(t) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function pushOn(quiet) {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const token = await b.pushToken(reg);
+    if (!token) throw new Error('no token');
+    const key = await sha256(token);
+    const old = lsGet('pushKey', null);
+    if (old && old !== key) await b.remove('push/' + me + '/' + old).catch(() => {});
+    await b.set('push/' + me + '/' + key, { t: token, at: b.now() });
+    lsSet('pushKey', key); lsSet('pushOff', false);
+    if (!quiet) toast('🔔 폰 알림을 켰어요');
+  } catch (e) { console.warn(e); if (!quiet) toast('알림을 못 켰어요. 잠시 뒤 다시 해 주세요'); }
+  pushIcon();
+}
+async function pushOff() {
+  const key = lsGet('pushKey', null);
+  if (key) await tri(() => b.remove('push/' + me + '/' + key));
+  lsSet('pushOff', true); lsSet('pushKey', null); pushIcon(); toast('🔕 폰 알림을 껐어요');
+}
+function pushInit() { pushIcon(); if (pushState() === 'on') pushOn(true); }
+async function pushButton() {
+  const st = pushState();
+  if (st === 'ios-home') return modal('🔔 아이폰 알림 켜기', h('div', {}, h('p', { text: '아이폰은 앱을 홈 화면에 놓아야 알림이 와요.' }),
+    h('p', { text: '1. 사파리 아래 공유 버튼(□↑)을 눌러요' }), h('p', { text: '2. "홈 화면에 추가"를 눌러요' }), h('p', { text: '3. 홈 화면의 리틀 데프로 열고 🔕를 눌러요' })));
+  if (st === 'none') return toast('이 폰(브라우저)에서는 알림이 안 돼요');
+  if (st === 'denied') return modal('🔕 알림이 막혀 있어요', h('p', { text: '폰 설정 → 앱(브라우저) → 알림에서 이 사이트 알림을 허용해 주세요' }));
+  if (st === 'on') return modal('🔔 폰 알림이 켜져 있어요', h('p', { class: 'hint', text: '새 대화, 게시물, 친구 요청, 알림주기, 저녁 9시 한마디를 알려줘요' }), [['알림 끄기', pushOff, 'warn']]);
+  if (st === 'off') return pushOn(false);
+  const p = await Notification.requestPermission();
+  if (p === 'granted') return pushOn(false);
+  pushIcon(); toast('알림을 허용하지 않았어요');
 }
 
 start();

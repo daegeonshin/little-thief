@@ -17,6 +17,8 @@
 //   words/{uid}/{날짜}     = 저녁 9시 한마디 (친구 모두 봄)
 //   pokes/{받는uid}/{id}   = 알림주기 (앱을 열면 화면 위에 뜸)
 //   todos/{uid}, diary/{uid} = 투두와 일기 (나만 봄)
+//   (dm|groups|zrooms)/{방}/read/{uid} = 어디까지 읽었는지 (방 사람만 봄, 카톡의 1)
+//   push/{uid}/{토큰해시}  = 폰 알림 토큰 (나만 씀, 아무도 못 읽음. 서버 함수 functions/가 알림을 보냄)
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
@@ -42,6 +44,12 @@ async function firebaseBackend() {
     listen: (p, cb, err) => db.onValue(r(p), s => cb(s.val()), err || (() => cb(null))),
     listenLast: (p, n, cb, err) => db.onValue(db.query(r(p), db.limitToLast(n)), s => cb(s.val()), err || (() => cb(null))),
     online: cb => db.onValue(r('.info/connected'), s => cb(!!s.val())),
+    // 폰 알림 토큰 (sw.js가 알림을 띄움)
+    pushToken: async reg => {
+      const m = await import(SDK + 'firebase-messaging.js');
+      if (!(await m.isSupported())) return null;
+      return m.getToken(m.getMessaging(app), { serviceWorkerRegistration: reg });
+    },
   };
 }
 
@@ -78,6 +86,7 @@ function mockBackend() {
     listen: (p, cb) => watch(p, v => v, cb),
     listenLast: (p, n, cb) => watch(p, v => v ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).slice(-n)) : null, cb),
     online: cb => cb(true),
+    pushToken: async () => null,
   };
 }
 
