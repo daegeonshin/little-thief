@@ -9,36 +9,43 @@
 <meta name="apple-mobile-web-app-title" content="리틀 데프">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="sky">
 <div id="loading">리틀 데프 오버 더 월<br><small>여는 중…</small></div>
 <div id="app" hidden>
-  <section id="top">
-    <header class="bar">
-      <div id="me-btn"></div>
-      <div id="zs"></div>
-      <span class="sp"></span>
-      <button id="diary-btn" title="일기">📔</button>
-      <button id="color-btn" title="바탕색">🎨</button>
-    </header>
-    <div id="word-strip"></div>
-    <div id="posts-wrap" class="card">
-      <div class="stitle">게시물 <button id="post-new">＋ 글쓰기</button></div>
-      <div id="posts"></div>
-    </div>
-    <div id="todo-wrap" class="card">
-      <div class="stitle">할 일 <button id="todo-add">＋</button></div>
-      <ul id="todos"></ul>
-    </div>
-  </section>
-  <section id="bottom" class="card">
-    <header class="stitle">채팅 <small id="my-num"></small><span class="sp"></span><button id="friend-add">＋ 친구</button></header>
-    <div id="requests"></div>
-    <ul id="rooms"></ul>
-    <button id="group-new" class="fab" title="단톡방 만들기">💬</button>
-  </section>
+  <div id="home" class="view">
+    <section id="top">
+      <header class="bar">
+        <div id="me-btn"></div>
+        <div id="zs"></div>
+        <span class="sp"></span>
+        <button id="push-btn" title="폰 알림" hidden>🔕</button>
+        <button id="diary-btn" title="일기">📔</button>
+        <button id="color-btn" title="바탕색">🎨</button>
+      </header>
+      <div id="word-strip"></div>
+      <div id="todo-wrap" class="card">
+        <div class="stitle">할 일 <button id="todo-add">＋</button></div>
+        <ul id="todos"></ul>
+      </div>
+    </section>
+    <section id="bottom" class="card">
+      <header class="stitle">채팅 <small id="my-num"></small><span class="sp"></span><button id="friend-add">＋ 친구</button></header>
+      <div id="requests"></div>
+      <ul id="rooms"></ul>
+      <button id="group-new" class="fab" title="단톡방 만들기">💬</button>
+    </section>
+  </div>
+  <div id="feed" class="view" hidden>
+    <header class="bar fbar"><b>📸 게시물</b><span class="sp"></span><button id="post-new" class="pri">＋ 글쓰기</button></header>
+    <div id="posts"></div>
+  </div>
+  <nav id="tabs">
+    <button id="tab-home" class="on">🏠 홈<span class="badge" hidden></span></button>
+    <button id="tab-feed">📸 게시물<span class="badge" hidden></span></button>
+  </nav>
 </div>
 <div id="chat" hidden>
   <header class="bar"><button id="chat-back">←</button><b id="chat-title"></b><span class="sp"></span><button id="chat-menu">☰</button></header>
