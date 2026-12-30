@@ -3,6 +3,7 @@
 // 넓은 화면(가로) : 왼쪽 = 위 내용 / 오른쪽 = 채팅
 import { connect, pairId, zHash, zCliques, zRoomId, wordDay, shrinkPhoto } from './net.js';
 import { clean, cleanText, cleanName } from './filter.js';
+import { ic } from './icons.js';
 
 const $ = s => document.querySelector(s);
 const THEMES = { yellow: '노랑', green: '연초록', black: '검정', pink: '연핑크', sky: '하늘색' };
@@ -12,7 +13,7 @@ const READ_SINCE = new Date(2026, 11, 27).getTime(); // 이 날부터 보낸 메
 let b, me;
 const S = {
   num: null, profile: null, friends: {}, fp: {}, ff: {}, requests: {}, blocks: {},
-  posts: {}, words: {}, dms: {}, groups: {}, mygroups: {}, myz: {}, zr: {}, todos: {}, reads: {}, tab: 'home', ready: false, loaded: {},
+  posts: {}, words: {}, polls: {}, dms: {}, groups: {}, mygroups: {}, myz: {}, zr: {}, todos: {}, reads: {}, tab: 'home', ready: false, loaded: {},
 };
 const T = window.__T = { S }; // 시험용
 
@@ -64,14 +65,14 @@ function toast(text, ms = 2600) {
   $('#toasts').append(t); setTimeout(() => t.remove(), ms);
 }
 function banner(text, onTap) {
-  const el = h('div', { class: 'banner', onclick: () => { el.remove(); onTap?.(); } }, h('span', { text }), h('b', { text: '✕' }));
+  const el = h('div', { class: 'banner', onclick: () => { el.remove(); onTap?.(); } }, h('span', { text }), h('b', {}, ic('x')));
   $('#banners').append(el); setTimeout(() => el.remove(), 9000);
 }
 function modal(title, body, actions = []) {
   const close = () => wrap.remove();
   const wrap = h('div', { class: 'overlay', onclick: e => { if (e.target === wrap) close(); } },
     h('div', { class: 'modal' },
-      h('div', { class: 'mhead' }, h('b', { text: title }), h('button', { class: 'x', text: '✕', onclick: close })),
+      h('div', { class: 'mhead' }, h('b', { text: title }), h('button', { class: 'x', title: '닫기', onclick: close }, ic('x'))),
       h('div', { class: 'mbody' }, body),
       actions.length ? h('div', { class: 'mact' }, actions.map(([label, fn, cls]) => h('button', { class: cls || '', text: label, onclick: async () => { if (await fn() !== false) close(); } }))) : null));
   document.body.append(wrap);
@@ -153,11 +154,11 @@ async function makeNumber() {
 function welcome() {
   const rs = rooms().filter(r => r.unread > 0);
   const n = rs.reduce((a, r) => a + r.unread, 0);
-  if (n) banner(`💌 새 연락 ${n}개 (${rs.map(r => r.title).slice(0, 3).join(', ')}${rs.length > 3 ? ' …' : ''})`);
+  if (n) banner(`새 연락 ${n}개 (${rs.map(r => r.title).slice(0, 3).join(', ')}${rs.length > 3 ? ' …' : ''})`);
   const q = Object.keys(S.requests).length;
-  if (q) banner(`🙋 친구 요청 ${q}개가 와 있어요`);
-  if (new Date().getHours() >= 21 && !S.words[me]) banner('🌙 저녁 9시! 한마디 쓰기', openWords);
-  if (pushState() === 'ask' && lsGet('pushAsk', '') !== today()) { lsSet('pushAsk', today()); banner('🔔 폰 알림을 켜면 앱을 안 열어도 새 연락을 알려줘요 (여기 누르기)', pushButton); }
+  if (q) banner(`친구 요청 ${q}개가 와 있어요`);
+  if (new Date().getHours() >= 21 && !S.words[me]) banner('저녁 9시! 한마디 쓰기', openWords);
+  if (pushState() === 'ask' && lsGet('pushAsk', '') !== today()) { lsSet('pushAsk', today()); banner('폰 알림을 켜면 앱을 안 열어도 새 연락을 알려줘요 (여기 누르기)', pushButton); }
 }
 // 알림을 눌러 들어왔을 때 : ?room=방 / ?tab=feed / ?word=1
 function openLink(href) {
@@ -183,36 +184,38 @@ function noteMsgs(roomId, title, msgs) {
     const key = roomId + '/' + k;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (S.ready && m.from !== me && openRoom?.id !== roomId) toast(`💬 ${title()} : ${m.photo ? '사진' : clean(m.text)}`);
+    if (S.ready && m.from !== me && openRoom?.id !== roomId) toast(`${title()} : ${m.photo ? '사진' : clean(m.text)}`);
   }
 }
 
 function listenAll() {
   const W = (p, fn) => b.listen(p, v => { fn(v); render(); });
   sub('me/p', () => W('profiles/' + me, v => { if (v) S.profile = v; recompute(); }));
-  sub('me/req', () => W('requests/' + me, v => { const old = S.requests; S.requests = v || {}; if (S.ready) for (const k in S.requests) if (!old[k]) toast('🙋 ' + cleanName(S.requests[k].name) + ' 친구 요청'); }));
+  sub('me/req', () => W('requests/' + me, v => { const old = S.requests; S.requests = v || {}; if (S.ready) for (const k in S.requests) if (!old[k]) toast(cleanName(S.requests[k].name) + ' 친구 요청'); }));
   sub('me/blk', () => W('blocks/' + me, v => { S.blocks = v || {}; S.loaded.blk = 1; recompute(); }));
   sub('me/fr', () => W('friends/' + me, v => { S.friends = v || {}; S.loaded.fr = 1; syncFriends(); recompute(); }));
   sub('me/posts', () => b.listenLast('posts/' + me, 20, v => { S.posts[me] = v || {}; render(); }));
   sub('me/word', () => W('words/' + me + '/' + wordDay(), v => { S.words[me] = v; }));
+  sub('me/poll', () => W('polls/' + me, v => { S.polls[me] = v; }));
   sub('me/todo', () => W('todos/' + me, v => { S.todos = v || {}; }));
   sub('me/grp', () => W('mygroups/' + me, v => { S.mygroups = v || {}; syncGroups(); }));
   sub('me/z', () => W('myzrooms/' + me, v => { S.myz = v || {}; S.loaded.z = 1; syncZ(); recompute(); }));
   sub('me/poke', () => W('pokes/' + me, v => {
     for (const [k, p] of Object.entries(v || {})) {
-      banner(`🔔 ${cleanName(p.name)} : ${clean(p.title, 30)}`);
+      banner(`알림 ${cleanName(p.name)} : ${clean(p.title, 30)}`);
       b.remove('pokes/' + me + '/' + k);
     }
   }));
 }
 function syncFriends() {
   const ids = Object.keys(S.friends);
-  for (const k of Object.keys(S.fp)) if (!S.friends[k]) { delete S.fp[k]; delete S.ff[k]; delete S.posts[k]; delete S.words[k]; delete S.dms[k]; }
+  for (const k of Object.keys(S.fp)) if (!S.friends[k]) { delete S.fp[k]; delete S.ff[k]; delete S.posts[k]; delete S.words[k]; delete S.polls[k]; delete S.dms[k]; }
   const W = (p, fn) => b.listen(p, v => { fn(v); render(); });
   syncSubs('fp/', ids, f => W('profiles/' + f, v => { S.fp[f] = v || {}; recompute(); }));
   syncSubs('ff/', ids, f => W('friends/' + f, v => { S.ff[f] = v || {}; recompute(); }));
   syncSubs('fpo/', ids, f => b.listenLast('posts/' + f, 20, v => { S.posts[f] = v || {}; render(); }));
   syncSubs('fw/', ids, f => W('words/' + f + '/' + wordDay(), v => { S.words[f] = v; }));
+  syncSubs('fpl/', ids, f => W('polls/' + f, v => { S.polls[f] = v; }));
   syncSubs('dm/', ids, f => b.listenLast('dm/' + pairId(me, f) + '/msgs', 80, v => { S.dms[f] = v || {}; noteMsgs('d:' + f, () => nameOf(f), v); render(); }));
   syncSubs('dr/', ids, f => b.listen('dm/' + pairId(me, f) + '/read', v => { S.reads['d:' + f] = v || {}; render(); }, () => {}));
 }
@@ -271,44 +274,47 @@ function rooms() {
 function renderAll() {
   if (!S.profile) return;
   // 내 프로필, 즈
-  $('#me-btn').replaceChildren(avatar(me, openMyProfile), h('span', { class: 'myname', text: myName() }));
+  $('#me-btn').replaceChildren(h('span', { class: 'avwrap' }, avatar(me, openMyProfile), h('i', { class: 'online' })), h('span', { class: 'myname', text: myName() }));
   $('#zs').replaceChildren(...Object.values(S.profile.zs || {}).map(z => h('span', { class: 'chip', text: clean(z, 21) })),
-    h('button', { class: 'chip add', text: '＋즈', onclick: openZs }));
-  $('#my-num').textContent = '내 번호 ' + S.num;
+    h('button', { class: 'chip add', text: '+즈', onclick: openZs }));
+  $('#my-num').replaceChildren(h('span', { text: '내 번호' }), h('b', { text: S.num }));
   // 한마디
   const day = wordDay(), ws = [me, ...friendIds()].filter(u => S.words[u]?.text);
   const night = new Date().getHours() >= 21;
-  $('#word-strip').replaceChildren(h('span', { text: `🌙 ${+day.slice(5, 7)}/${+day.slice(8)} 저녁 한마디 : ` + (ws.length ? ws.map(nameOf).join(', ') + ' 적었어요' : '아직 아무도 안 적었어요') }),
-    ...(S.words[me] ? [] : [h('b', { class: night ? 'hot' : '', text: '✍️ 한마디 쓰기' })]));
+  $('#word-strip').replaceChildren(ic('moon', 'wicon'), h('span', { text: `${+day.slice(5, 7)}/${+day.slice(8)} 저녁 한마디 : ` + (ws.length ? ws.map(nameOf).join(', ') + ' 적었어요' : '아직 아무도 안 적었어요') }),
+    ...(S.words[me] ? [] : [h('b', { class: night ? 'hot' : '' }, ic('pen'), '한마디 쓰기')]));
   // 게시물 (탭) : 바뀐 게 있을 때만 다시 그림 (사진이 커서)
   const posts = [];
   for (const [u, ps] of Object.entries(S.posts)) if (u === me || isFriend(u)) for (const [k, p] of Object.entries(ps || {})) posts.push({ u, k, ...p });
   posts.sort((a, c) => (c.at || 0) - (a.at || 0));
   const shown = posts.slice(0, 40);
-  const sig = JSON.stringify(shown.map(p => [p.u, p.k, nameOf(p.u), !!S.fp[p.u]?.photo, Object.keys(p.replies || {}).join()]));
-  if (sig !== postSig) { postSig = sig; $('#posts').replaceChildren(...(shown.length ? shown.map(postCard) : [h('p', { class: 'empty', text: '아직 게시물이 없어요. ＋ 글쓰기로 올려 봐요' })])); }
+  const sig = JSON.stringify(shown.map(p => [p.u, p.k, nameOf(p.u), !!S.fp[p.u]?.photo, Object.keys(p.replies || {}).join(), vaultLeft(p)]));
+  if (sig !== postSig) { postSig = sig; $('#posts').replaceChildren(...(shown.length ? shown.map(postCard) : [h('p', { class: 'empty', text: '아직 게시물이 없어요. + 글쓰기로 올려 봐요' })])); }
   const newest = posts.filter(p => p.u !== me).reduce((a, p) => Math.max(a, p.at || 0), 0);
   if (S.tab === 'feed' && newest > lsGet('feedSeen', 0)) lsSet('feedSeen', newest);
   const nNew = posts.filter(p => p.u !== me && (p.at || 0) > lsGet('feedSeen', 0)).length;
   tabBadge('#tab-feed', S.tab === 'feed' ? 0 : nNew);
+  // 속닥투표
+  drawPoll();
   // 투두
   const td = Object.entries(S.todos).sort(([, a], [, c]) => (a.done - c.done) || (a.at - c.at));
   $('#todos').replaceChildren(...(td.length ? td.map(([k, t]) => h('li', { class: t.done ? 'done' : '' },
     h('label', {}, h('input', { type: 'checkbox', checked: t.done || null, onchange: e => tri(() => b.set('todos/' + me + '/' + k + '/done', e.target.checked)) }), h('span', { text: t.text })),
-    h('button', { class: 'mini', text: '✕', onclick: () => tri(() => b.remove('todos/' + me + '/' + k)) }))) : [h('li', { class: 'empty', text: '할 일을 ＋로 적어요' })]));
+    h('button', { class: 'mini ibtn', title: '지우기', onclick: () => tri(() => b.remove('todos/' + me + '/' + k)) }, ic('x')))) : [h('li', { class: 'empty', text: '할 일을 +로 적어요' })]));
+  $('#todo-count').textContent = td.length ? td.filter(([, t]) => t.done).length + '/' + td.length : '';
   // 친구 요청
   $('#requests').replaceChildren(...Object.entries(S.requests).map(([u, r]) => h('div', { class: 'req' },
-    h('span', { text: `🙋 ${cleanName(r.name)} (${r.num})` }),
+    h('span', { text: `${cleanName(r.name)} (${r.num})` }),
     h('button', { class: 'pri', text: '허락', onclick: () => accept(u) }), h('button', { text: '거절', onclick: () => tri(() => b.remove('requests/' + me + '/' + u)) }))));
   // 채팅 목록
   const rs = rooms();
   tabBadge('#tab-home', S.tab === 'home' ? 0 : rs.reduce((a, r) => a + r.unread, 0));
   $('#rooms').replaceChildren(...(rs.length ? rs.map(r => h('li', { onclick: () => openChat(r.id) },
-    r.kind === 'dm' ? avatar(r.who, () => openFriend(r.who)) : h('span', { class: 'av grp', text: r.kind === 'z' ? '⭐' : '💬' }),
+    r.kind === 'dm' ? avatar(r.who, () => openFriend(r.who)) : h('span', { class: 'av grp' + (r.kind === 'z' ? ' z' : '') }, ic(r.kind === 'z' ? 'star' : 'users')),
     h('div', { class: 'rmain' }, h('b', { text: r.title + (r.kind !== 'dm' ? ` (${Object.keys(r.members || {}).length})` : '') }),
-      h('small', { text: r.last ? (r.kind !== 'dm' ? nameOf2(r.last) + ' : ' : '') + (r.last.photo ? '📷 사진' : clean(r.last.text)) : '대화를 시작해 봐요' })),
+      h('small', { text: r.last ? (r.kind !== 'dm' ? nameOf2(r.last) + ' : ' : '') + (r.last.photo ? '사진' : clean(r.last.text)) : '대화를 시작해 봐요' })),
     h('div', { class: 'rside' }, h('small', { text: when(r.last?.at) }), r.unread ? h('span', { class: 'badge', text: r.unread }) : null)))
-    : [h('li', { class: 'empty', text: '＋ 친구 버튼으로 친구 번호를 넣어 봐요' })]));
+    : [h('li', { class: 'empty', text: '+ 친구 버튼으로 친구 번호를 넣어 봐요' })]));
   if (openRoom) drawChat();
 }
 let postSig = '';
@@ -321,19 +327,29 @@ function setTab(t) {
 }
 const nameOf2 = m => m.from === me ? '나' : S.fp[m.from] ? nameOf(m.from) : cleanName(m.name);
 
+// 금고 게시물 : 올린 뒤 24시간이 지나면 봉인 (지우지 않고 흐리게)
+const VAULT_MS = 24 * 3600 * 1000;
+function vaultLeft(p) {
+  if (!p.vault || typeof p.at !== 'number') return null;
+  const left = p.at + VAULT_MS - Date.now();
+  return left <= 0 ? 'sealed' : left >= 3600000 ? Math.floor(left / 3600000) + '시간 남음' : Math.max(1, Math.ceil(left / 60000)) + '분 남음';
+}
 function postCard(p) {
   const reps = Object.entries(p.replies || {}).sort(([, a], [, c]) => a.at - c.at);
-  return h('div', { class: 'post' },
-    h('div', { class: 'phead' }, avatar(p.u, p.u === me ? openMyProfile : () => openFriend(p.u)), h('b', { text: nameOf(p.u) }), h('small', { text: when(p.at) }),
+  const vl = vaultLeft(p), sealed = vl === 'sealed';
+  const seal = sealed ? h('div', { class: 'seal' }, ic('lock'), h('span', { text: '24시간이 지나 금고에 봉인된 엽사입니다' })) : null;
+  return h('article', { class: 'post' + (sealed ? ' sealed' : '') },
+    vl && !sealed ? h('div', { class: 'vtimer' }, ic('hourglass'), h('span', { text: vl })) : null,
+    h('div', { class: 'phead' }, avatar(p.u, p.u === me ? openMyProfile : () => openFriend(p.u)), h('div', { class: 'pwho' }, h('b', { text: nameOf(p.u) }), h('small', { text: when(p.at) })),
       p.u === me ? h('button', { class: 'mini', text: '지우기', onclick: async () => { if (await sure('이 게시물을 지울까요?')) tri(() => b.remove('posts/' + me + '/' + p.k)); } }) : null),
     p.text ? h('p', { class: 'ptext', text: cleanText(p.text, 500) }) : null,
-    img(p.photo, 'pimg', true),
+    sealed ? h('div', { class: 'sealbox' + (okImg(p.photo) ? '' : ' noimg') }, img(p.photo, 'pimg'), seal) : img(p.photo, 'pimg', true),
     h('div', { class: 'reps' }, reps.map(([rk, r]) => h('div', { class: 'rep' }, h('b', { text: (r.from === me ? myName() : S.fp[r.from] ? nameOf(r.from) : cleanName(r.name)) + ' ' }), h('span', { text: clean(r.text, 200) }),
-      (r.from === me || p.u === me) ? h('button', { class: 'mini', text: '✕', onclick: () => tri(() => b.remove(`posts/${p.u}/${p.k}/replies/${rk}`)) }) : null)),
-      h('button', { class: 'mini', text: '↩ 답글', onclick: async () => {
+      (r.from === me || p.u === me) ? h('button', { class: 'mini ibtn', title: '지우기', onclick: () => tri(() => b.remove(`posts/${p.u}/${p.k}/replies/${rk}`)) }, ic('x')) : null)),
+      h('button', { class: 'mini rbtn', onclick: async () => {
         const t = clean(await ask('답글 달기', { max: 200 }) || '', 200);
         if (t) tri(() => b.push(`posts/${p.u}/${p.k}/replies`, { from: me, name: myName(), text: t, at: b.now() }));
-      } })));
+      } }, ic('reply'), '답글')));
 }
 
 // ───────── 버튼 연결 ─────────
@@ -404,8 +420,8 @@ function openFriend(u) {
   if (u === me) return openMyProfile();
   if (!isFriend(u)) return toast('친구만 프로필을 볼 수 있어요');
   const close = modal(nameOf(u) + ' 프로필', profileView(S.fp[u] || {}, u), [
-    ['💬 채팅', () => { openChat('d:' + u); }],
-    ['🔔 알림주기', async () => {
+    ['채팅', () => { openChat('d:' + u); }],
+    ['알림주기', async () => {
       const t = clean(await ask(nameOf(u) + '에게 알림주기', { max: 30, placeholder: '알림 제목' }) || '', 30);
       if (t) await tri(async () => { await b.push('pokes/' + u, { from: me, name: myName(), title: t, at: b.now() }); toast('알림을 보냈어요. 친구가 앱을 열면 보여요'); });
       return false;
@@ -421,7 +437,7 @@ function openMyProfile() {
   let photo = p.photo || null;
   const pv = h('div', { class: 'photo-pick' });
   const drawPhoto = () => pv.replaceChildren(img(photo, 'pp') || h('span', { class: 'pp none', text: '사진 없음' }),
-    h('button', { text: '📷 사진 고르기', onclick: async () => { const f = await pickPhoto(); if (!f) return; const u = await tri(() => shrinkPhoto(f, 200, 0.7, 40000)); if (u) { photo = u; drawPhoto(); } else if (u === null) toast('사진이 너무 커요'); } }),
+    h('button', { text: '사진 고르기', onclick: async () => { const f = await pickPhoto(); if (!f) return; const u = await tri(() => shrinkPhoto(f, 200, 0.7, 40000)); if (u) { photo = u; drawPhoto(); } else if (u === null) toast('사진이 너무 커요'); } }),
     ...(photo ? [h('button', { class: 'mini', text: '빼기', onclick: () => { photo = null; drawPhoto(); } })] : []));
   drawPhoto();
   const blocked = Object.entries(S.blocks);
@@ -462,13 +478,58 @@ function newPost() {
   const ta = h('textarea', { maxlength: 500, rows: 5, placeholder: '친구들에게 이야기해요' });
   let photo = null;
   const pv = h('div', { class: 'photo-pick' });
-  const draw = () => pv.replaceChildren(img(photo, 'pimg') || '', h('button', { text: photo ? '사진 바꾸기' : '📷 사진 넣기', onclick: async () => { const f = await pickPhoto(); if (!f) return; const u = await tri(() => shrinkPhoto(f, 720, 0.6, 110000)); if (u) { photo = u; draw(); } else if (u === null) toast('사진이 너무 커요'); } }));
+  const draw = () => pv.replaceChildren(img(photo, 'pimg') || '', h('button', { text: photo ? '사진 바꾸기' : '사진 넣기', onclick: async () => { const f = await pickPhoto(); if (!f) return; const u = await tri(() => shrinkPhoto(f, 720, 0.6, 110000)); if (u) { photo = u; draw(); } else if (u === null) toast('사진이 너무 커요'); } }));
   draw();
-  modal('게시물 올리기', h('div', { class: 'form' }, ta, pv), [['올리기', async () => {
+  const vt = h('input', { type: 'checkbox', id: 'vault-toggle' });
+  const vlab = h('label', { class: 'switch', for: 'vault-toggle' }, h('span', { class: 'swtext' }, ic('lock'), '24시간 뒤 자동 잠금 (금고 모드)'), vt, h('i', { class: 'knob' }));
+  modal('게시물 올리기', h('div', { class: 'form' }, ta, pv, vlab), [['올리기', async () => {
     const t = cleanText(ta.value, 500);
     if (!t && !photo) { toast('글이나 사진을 넣어요'); return false; }
-    const post = { at: b.now() }; if (t) post.text = t; if (photo) post.photo = photo;
+    const post = { at: b.now() }; if (t) post.text = t; if (photo) post.photo = photo; if (vt.checked) post.vault = true;
     await tri(() => b.push('posts/' + me, post));
+  }, 'pri']]);
+}
+// ───────── 속닥투표 : 사람마다 투표 1개 (새로 만들면 바뀜), 나와 친구가 투표 ─────────
+const POLL_EX = { q: '다음에 만나면 떡볶이 vs 마라탕?', a: '떡볶이', b: '마라탕' };
+let pollAt = null; // 지금 보고 있는 투표 주인
+function pollList() {
+  return [me, ...friendIds()].filter(u => S.polls[u]?.q).map(u => ({ u, ...S.polls[u] })).sort((x, y) => (y.at || 0) - (x.at || 0));
+}
+function drawPoll() {
+  const list = pollList();
+  let i = Math.max(0, list.findIndex(x => x.u === pollAt));
+  const pl = list[i];
+  pollAt = pl?.u ?? null;
+  const go = d => { pollAt = list[(i + d + list.length) % list.length].u; drawPoll(); };
+  const head = h('div', { class: 'stitle' }, ic('vote', 'sic'), '속닥투표',
+    list.length > 1 ? h('span', { class: 'pnav' }, h('button', { class: 'mini ibtn', title: '앞 투표', onclick: () => go(-1) }, ic('back')), h('small', { class: 'num', text: (i + 1) + '/' + list.length }), h('button', { class: 'mini ibtn fwd', title: '다음 투표', onclick: () => go(1) }, ic('back'))) : null,
+    h('span', { class: 'sp' }), h('button', { id: 'poll-new', class: 'pill butter mini-pill', text: '+ 새 투표', onclick: () => newPoll() }));
+  if (!pl) {
+    $('#poll-wrap').replaceChildren(head, h('p', { class: 'pq', text: POLL_EX.q }),
+      h('div', { class: 'popts' }, ['a', 'b'].map(k => h('button', { class: 'popt', onclick: () => newPoll(POLL_EX) }, h('span', { class: 'plabel', text: POLL_EX[k] })))),
+      h('small', { class: 'phint', text: '눌러서 첫 투표를 만들어 봐요' }));
+    return;
+  }
+  const v = Object.entries(pl.v || {}).filter(([, x]) => x === 'a' || x === 'b'); // 투표는 주인의 친구만 할 수 있음 (규칙)
+  const n = { a: v.filter(([, x]) => x === 'a').length, b: v.filter(([, x]) => x === 'b').length };
+  const tot = n.a + n.b, mine = pl.v?.[me];
+  $('#poll-wrap').replaceChildren(head,
+    h('p', { class: 'pq' }, h('b', { class: 'pwho', text: nameOf(pl.u) }), h('span', { text: clean(pl.q, 60) })),
+    h('div', { class: 'popts' + (mine ? ' voted' : '') }, ['a', 'b'].map(k => {
+      const pct = tot ? Math.round(n[k] * 100 / tot) : 0;
+      return h('button', { class: 'popt' + (mine === k ? ' mine' : ''), style: `--pct:${mine ? pct : 0}%`, onclick: () => mine === k || tri(() => b.set(`polls/${pl.u}/v/${me}`, k)) },
+        h('span', { class: 'plabel', text: clean(pl[k], 20) }), mine ? h('span', { class: 'pres num', text: `${n[k]}표 · ${pct}%` }) : null);
+    })));
+}
+function newPoll(ex = {}) {
+  const q = h('input', { maxlength: 60, placeholder: '질문 (예 : ' + POLL_EX.q + ')' }), a = h('input', { maxlength: 20, placeholder: '선택지 A' }), c = h('input', { maxlength: 20, placeholder: '선택지 B' });
+  q.value = ex.q || ''; a.value = ex.a || ''; c.value = ex.b || '';
+  modal('새 투표 만들기', h('div', { class: 'form' }, h('label', {}, h('span', { text: '질문' }), q), h('label', {}, h('span', { text: 'A' }), a), h('label', {}, h('span', { text: 'B' }), c),
+    S.polls[me]?.q ? h('small', { class: 'phint', text: '내 예전 투표는 이걸로 바뀌어요' }) : null), [['만들기', async () => {
+    const pq = clean(q.value.trim(), 60), pa = clean(a.value.trim(), 20), pb = clean(c.value.trim(), 20);
+    if (!pq || !pa || !pb) { toast('질문과 선택지 두 개를 모두 적어요'); return false; }
+    await tri(() => b.set('polls/' + me, { q: pq, a: pa, b: pb, at: b.now() }));
+    pollAt = me;
   }, 'pri']]);
 }
 function openWords() {
@@ -476,7 +537,7 @@ function openWords() {
   const night = new Date().getHours() >= 21;
   const list = [me, ...friendIds()].filter(u => S.words[u]?.text).map(u => h('div', { class: 'word' }, avatar(u), h('b', { text: nameOf(u) }), h('span', { text: clean(S.words[u].text, 60) })));
   const inp = h('input', { maxlength: 60, placeholder: '오늘의 한마디' }); inp.value = S.words[me]?.text || '';
-  modal(`🌙 한마디 (${+day.slice(5, 7)}/${+day.slice(8)} 저녁 9시)`, h('div', {},
+  modal(`한마디 (${+day.slice(5, 7)}/${+day.slice(8)} 저녁 9시)`, h('div', {},
     h('p', { class: 'hint', text: night ? '저녁 9시가 지났어요. 오늘의 한마디를 적어요' : '내일 저녁 9시가 되기 전까지 적을 수 있어요' }),
     list.length ? list : h('p', { class: 'empty', text: '아직 아무도 안 적었어요' }), inp), [[S.words[me] ? '고치기' : '적기', async () => {
     const t = clean(inp.value, 60); if (!t) { toast('한마디를 적어요'); return false; }
@@ -486,7 +547,7 @@ function openWords() {
 async function openDiary() {
   const all = (await tri(() => b.get('diary/' + me))) || {};
   const list = Object.entries(all).sort(([, a], [, c]) => (c.date || '').localeCompare(a.date || '') || c.at - a.at);
-  const close = modal('📔 내 일기 (나만 봐요)', h('div', { class: 'dlist' }, list.length ? list.map(([k, d]) => h('button', { class: 'ditem', onclick: () => { close(); editDiary(k, d); } },
+  const close = modal('내 일기 (나만 봐요)', h('div', { class: 'dlist' }, list.length ? list.map(([k, d]) => h('button', { class: 'ditem', onclick: () => { close(); editDiary(k, d); } },
     h('b', { text: d.title }), h('small', { text: d.date + ' ' + (d.weather || '') }))) : h('p', { class: 'empty', text: '아직 일기가 없어요' })), [['＋ 새 일기', () => editDiary(null, null), 'pri']]);
 }
 function editDiary(k, d) {
@@ -517,7 +578,7 @@ function friendChecks(exclude = {}) {
 function newGroup() {
   const name = h('input', { maxlength: 20, placeholder: '단톡방 이름' });
   const fc = friendChecks();
-  modal('💬 단톡방 만들기', h('div', { class: 'form' }, name, h('p', { class: 'hint', text: '초대할 친구 (내가 방장이 돼요)' }), fc.el), [['만들기', async () => {
+  modal('단톡방 만들기', h('div', { class: 'form' }, name, h('p', { class: 'hint', text: '초대할 친구 (내가 방장이 돼요)' }), fc.el), [['만들기', async () => {
     const n = clean(name.value, 20) || '단톡방', fs = fc.picked();
     if (!fs.length) { toast('친구를 한 명 이상 골라요'); return false; }
     await tri(async () => {
@@ -593,7 +654,7 @@ function roomMenu() {
   if (r.kind === 'dm') return openFriend(r.who);
   const owner = r.kind === 'group' && r.owner === me;
   const list = h('div', { class: 'checks' }, Object.entries(r.members || {}).map(([u, n]) => h('div', { class: 'mem' },
-    avatar(u, isFriend(u) ? () => openFriend(u) : null), h('span', { text: (u === me ? myName() : S.fp[u] ? nameOf(u) : cleanName(n)) + (r.owner === u ? ' 👑방장' : '') }),
+    avatar(u, isFriend(u) ? () => openFriend(u) : null), h('span', { text: (u === me ? myName() : S.fp[u] ? nameOf(u) : cleanName(n)) + (r.owner === u ? ' (방장)' : '') }),
     owner && u !== me ? h('button', { class: 'mini warn', text: '내보내기', onclick: async () => {
       if (!await sure(cleanName(n) + '을(를) 내보낼까요?', '내보내기')) return;
       await tri(async () => { await b.remove(`groups/${r.gid}/members/${u}`); await b.remove(`mygroups/${u}/${r.gid}`); toast('내보냈어요'); });
@@ -625,7 +686,7 @@ function pushState() {
   if (Notification.permission === 'granted') return lsGet('pushOff', false) ? 'off' : 'on';
   return 'ask';
 }
-function pushIcon() { const st = pushState(); const btn = $('#push-btn'); btn.hidden = st === 'none'; btn.textContent = st === 'on' ? '🔔' : '🔕'; }
+function pushIcon() { const st = pushState(); const btn = $('#push-btn'); btn.hidden = st === 'none'; btn.replaceChildren(ic(st === 'on' ? 'bell' : 'bell-off')); btn.classList.toggle('lit', st === 'on'); }
 async function sha256(t) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 async function pushOn(quiet) {
   try {
@@ -637,23 +698,23 @@ async function pushOn(quiet) {
     if (old && old !== key) await b.remove('push/' + me + '/' + old).catch(() => {});
     await b.set('push/' + me + '/' + key, { t: token, at: b.now() });
     lsSet('pushKey', key); lsSet('pushOff', false);
-    if (!quiet) toast('🔔 폰 알림을 켰어요');
+    if (!quiet) toast('폰 알림을 켰어요');
   } catch (e) { console.warn(e); if (!quiet) toast('알림을 못 켰어요. 잠시 뒤 다시 해 주세요'); }
   pushIcon();
 }
 async function pushOff() {
   const key = lsGet('pushKey', null);
   if (key) await tri(() => b.remove('push/' + me + '/' + key));
-  lsSet('pushOff', true); lsSet('pushKey', null); pushIcon(); toast('🔕 폰 알림을 껐어요');
+  lsSet('pushOff', true); lsSet('pushKey', null); pushIcon(); toast('폰 알림을 껐어요');
 }
 function pushInit() { pushIcon(); if (pushState() === 'on') pushOn(true); }
 async function pushButton() {
   const st = pushState();
-  if (st === 'ios-home') return modal('🔔 아이폰 알림 켜기', h('div', {}, h('p', { text: '아이폰은 앱을 홈 화면에 놓아야 알림이 와요.' }),
-    h('p', { text: '1. 사파리 아래 공유 버튼(□↑)을 눌러요' }), h('p', { text: '2. "홈 화면에 추가"를 눌러요' }), h('p', { text: '3. 홈 화면의 리틀 데프로 열고 🔕를 눌러요' })));
+  if (st === 'ios-home') return modal('아이폰 알림 켜기', h('div', {}, h('p', { text: '아이폰은 앱을 홈 화면에 놓아야 알림이 와요.' }),
+    h('p', { text: '1. 사파리 아래 공유 버튼(□↑)을 눌러요' }), h('p', { text: '2. "홈 화면에 추가"를 눌러요' }), h('p', { text: '3. 홈 화면의 리틀 데프로 열고 위의 종 버튼을 눌러요' })));
   if (st === 'none') return toast('이 폰(브라우저)에서는 알림이 안 돼요');
-  if (st === 'denied') return modal('🔕 알림이 막혀 있어요', h('p', { text: '폰 설정 → 앱(브라우저) → 알림에서 이 사이트 알림을 허용해 주세요' }));
-  if (st === 'on') return modal('🔔 폰 알림이 켜져 있어요', h('p', { class: 'hint', text: '새 대화, 게시물, 친구 요청, 알림주기, 저녁 9시 한마디를 알려줘요' }), [['알림 끄기', pushOff, 'warn']]);
+  if (st === 'denied') return modal('알림이 막혀 있어요', h('p', { text: '폰 설정 → 앱(브라우저) → 알림에서 이 사이트 알림을 허용해 주세요' }));
+  if (st === 'on') return modal('폰 알림이 켜져 있어요', h('p', { class: 'hint', text: '새 대화, 게시물, 친구 요청, 알림주기, 저녁 9시 한마디를 알려줘요' }), [['알림 끄기', pushOff, 'warn']]);
   if (st === 'off') return pushOn(false);
   const p = await Notification.requestPermission();
   if (p === 'granted') return pushOn(false);

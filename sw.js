@@ -1,6 +1,6 @@
 // 오프라인 캐시 (https 주소에서만 동작). 내 사이트 파일만 저장하고, 서버(Firebase) 통신은 건드리지 않음
 // 폰 알림 : 서버 함수(functions/)가 보낸 알림을 띄우고, 누르면 그 방이나 게시물 탭을 엶
-const C = 'little-thief-v2';
+const C = 'little-thief-v4';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
